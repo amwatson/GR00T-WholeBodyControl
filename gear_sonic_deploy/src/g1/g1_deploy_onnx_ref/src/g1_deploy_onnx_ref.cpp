@@ -2541,17 +2541,26 @@ class G1Deploy {
       std::cout << "Stop" << std::endl;
     }
 
-    /// Write a zero-torque, damping-only motor command (safe shutdown pose).
+    /// Write a manual damping motor command (safe shutdown pose).
+    ///
+    /// We intentionally avoid switching robot-level Unitree "damp mode" and
+    /// instead keep low-level joint control active with per-motor damping
+    /// gains. This allows a subsequent deploy run to take control again
+    /// without requiring a robot reboot.
     void CreateDampingCommand() {
       MotorCommand motor_command_tmp;
       const std::shared_ptr<const LowState_> ls = low_state_buffer_.GetDataWithTime().data;
 
+      constexpr float kManualDampKp = 8.0f;
+      constexpr float kManualDampKd = 1.5f;
+
       for (int i = 0; i < G1_NUM_MOTOR; ++i) {
+        const float current_q = ls ? ls->motor_state()[i].q() : 0.0f;
         motor_command_tmp.tau_ff.at(i) = 0.0;
-        motor_command_tmp.q_target.at(i) = 0.0;
+        motor_command_tmp.q_target.at(i) = current_q;
         motor_command_tmp.dq_target.at(i) = 0.0;
-        motor_command_tmp.kp.at(i) = 0;
-        motor_command_tmp.kd.at(i) = 8;
+        motor_command_tmp.kp.at(i) = kManualDampKp;
+        motor_command_tmp.kd.at(i) = kManualDampKd;
       }
       motor_command_buffer_.SetData(motor_command_tmp);
     }
